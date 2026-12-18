@@ -11,7 +11,7 @@ const PAID = process.env.NEWSDATA_PAID === '1';
 const isProd =
   process.argv.includes('--prod') || process.env.NODE_ENV === 'production';
 
-const NEWSDATA = 'https://newsdata.io/api/1';
+const NEWSDATA = 'https://newsdata.io/api/2';
 const COINGECKO = 'https://api.coingecko.com/api/v3';
 
 if (!API_KEY) {
@@ -28,10 +28,11 @@ async function fetchNews(page, sentiment) {
   params.set('apikey', API_KEY);
   params.set('q', 'bitcoin');
   params.set('language', 'en');
+  // `page` is the `next_page` cursor returned by the previous response.
   if (page) params.set('page', page);
   // Paid query param: only attempted when paid mode is enabled.
   if (PAID && sentiment) params.set('sentiment', sentiment);
-  return fetch(`${NEWSDATA}/latest?${params.toString()}`);
+  return fetch(`${NEWSDATA}/news?${params.toString()}`);
 }
 
 app.get('/api/news', async (req, res) => {
@@ -62,7 +63,10 @@ app.get('/api/news', async (req, res) => {
         'Request to newsdata.io failed.';
       return res.status(r.ok ? 502 : r.status).json({ error: message });
     }
-    res.json({ results: data.results || [], nextPage: data.nextPage || null });
+    res.json({
+      results: Array.isArray(data.results) ? data.results : [],
+      next_page: data.next_page || null,
+    });
   } catch (e) {
     res.status(502).json({ error: 'Could not reach newsdata.io.' });
   }

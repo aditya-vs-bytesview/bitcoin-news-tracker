@@ -7,7 +7,7 @@ available it also shows a sentiment badge and an AI summary line. The price and 
 
 ## Data sources
 
-- News: the newsdata.io API — get a free API key at https://newsdata.io
+- News: the newsdata.io API (v2, `/2/news` endpoint) — get a free API key at https://newsdata.io
 - Price: the public CoinGecko API (no key required)
 
 ## Requirements
@@ -46,18 +46,23 @@ npm start          # serves dist/ and the API proxy
 
 ## Free vs. paid data
 
-The default request only uses parameters that work on a free newsdata.io key
-(`q`, `language`, and the `page` cursor for pagination).
+The default request to `https://newsdata.io/api/2/news` only uses parameters that
+work on a free newsdata.io key (`q`, `language`, and the `page` cursor for
+pagination — the app passes back the `next_page` value from the previous
+response).
 
-Some response fields — `sentiment`, `ai_tag`, `ai_summary` — are only filled in on
-paid newsdata.io plans. The app reads them when present and falls back to a clean
-placeholder otherwise:
+Some response fields — `ai.sentiment`, `ai.tag`, `ai.summary` — are only filled in
+on paid newsdata.io plans and may come back as `null`. The app reads them when
+present and falls back to a clean placeholder otherwise:
 
-- The sentiment badge is hidden when an article has no sentiment.
+- The sentiment badge is hidden when an article has no sentiment. `ai.sentiment`
+  can be an object (`{ label, score }`), a plain string, or `null` — all three are
+  handled.
 - The sentiment breakdown chart shows clearly labeled sample values until real
   sentiment data is available.
-- The summary line falls back to the article description.
-- Keyword tags come from the free `keywords` field and show for every article.
+- The summary line falls back to the article's `meta_description`.
+- Keyword tags come from the free `keyword` field and show for every article.
+  AI tags (`ai.tag`) are accepted as an array or a comma-separated string.
 
 Setting `NEWSDATA_PAID=1` lets the server send the `sentiment` query parameter. If
 a request with paid parameters is rejected, the server retries once without them so

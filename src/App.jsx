@@ -13,15 +13,50 @@ function cleanText(v) {
   return v;
 }
 
+// v2 list fields (keyword, ai.tag, ...) may be an array, a comma-separated
+// string, or null — normalise them to a clean array of strings.
 function cleanList(v) {
-  if (!Array.isArray(v)) return [];
-  return v.filter((x) => typeof x === 'string' && x && !paidPlaceholder(x));
+  let list = v;
+  if (typeof list === 'string') {
+    if (paidPlaceholder(list)) return [];
+    list = list.split(',');
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((x) => (typeof x === 'string' ? x.trim() : ''))
+    .filter((x) => x && !paidPlaceholder(x));
 }
 
+// v2 ai.sentiment may be an object { label, score }, a plain string, or null.
 function classifySentiment(v) {
-  if (!v || typeof v !== 'string' || paidPlaceholder(v)) return null;
-  const s = v.toLowerCase();
+  if (!v) return null;
+  let label = v;
+  if (typeof v === 'object') {
+    label = v.label;
+    if (!label && v.score && typeof v.score === 'object') {
+      const best = SENTIMENTS.filter((k) => typeof v.score[k] === 'number').sort(
+        (x, y) => v.score[y] - v.score[x]
+      )[0];
+      label = best || null;
+    }
+  }
+  if (!label || typeof label !== 'string' || paidPlaceholder(label)) return null;
+  const s = label.toLowerCase();
   return SENTIMENTS.includes(s) ? s : null;
+}
+
+// v2 published_at is RFC 3339 (e.g. 2026-10-22T06:15:00Z) or null.
+function formatDate(v) {
+  if (!v || typeof v !== 'string') return '';
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 function formatPrice(n) {
@@ -86,7 +121,7 @@ function SentimentBreakdown({ articles }) {
   const counts = { positive: 0, negative: 0, neutral: 0 };
   let real = false;
   for (const a of articles) {
-    const c = classifySentiment(a.sentiment);
+    const c = classifySentiment(a && a.ai ? a.ai.sentiment : null);
     if (c) {
       counts[c] += 1;
       real = true;
@@ -135,16 +170,20 @@ function SentimentBadge({ value }) {
 }
 
 function ArticleCard({ a }) {
-  const summary = cleanText(a.ai_summary) || cleanText(a.description);
-  const keywords = cleanList(a.keywords).slice(0, 6);
-  const aiTags = cleanList(a.ai_tag).slice(0, 4);
-  const date = a.pubDate ? a.pubDate.slice(0, 16) : '';
+  const ai = a.ai || {};
+  const media = a.media || {};
+  const source = a.source || {};
+  const summary = cleanText(ai.summary) || cleanText(a.meta_description);
+  const keywords = cleanList(a.keyword).slice(0, 6);
+  const aiTags = cleanList(ai.tag).slice(0, 4);
+  const date = formatDate(a.published_at);
+  const imageUrl = cleanText(media.image_url);
   return (
     <article className="card">
-      {a.image_url && (
+      {imageUrl && (
         <img
           className="card-img"
-          src={a.image_url}
+          src={imageUrl}
           alt=""
           loading="lazy"
           onError={(e) => {
@@ -154,12 +193,12 @@ function ArticleCard({ a }) {
       )}
       <div className="card-body">
         <div className="card-meta">
-          <span>{a.source_id || 'unknown source'}</span>
+          <span>{cleanText(source.name) || 'unknown source'}</span>
           {date && <span>\u00B7 {date}</span>}
-          <SentimentBadge value={a.sentiment} />
+          <SentimentBadge value={ai.sentiment} />
         </div>
         <h3 className="card-title">
-          <a href={a.link} target="_blank" rel="noreferrer noopener">
+          <a href={a.url || undefined} target="_blank" rel="noreferrer noopener">
             {a.title || 'Untitled'}
           </a>
         </h3>
@@ -205,7 +244,7 @@ export default function App() {
       }
       const results = Array.isArray(data.results) ? data.results : [];
       setArticles((prev) => (page ? [...prev, ...results] : results));
-      setNextPage(data.nextPage || null);
+      setNextPage(data.next_page || null);
     } catch (e) {
       setError('Network error while loading news.');
     } finally {
@@ -244,7 +283,7 @@ export default function App() {
 
       <section className="feed">
         {articles.map((a, i) => (
-          <ArticleCard key={a.article_id || a.link || i} a={a} />
+          <ArticleCard key={a.id || a.url || i} a={a} />
         ))}
       </section>
 
